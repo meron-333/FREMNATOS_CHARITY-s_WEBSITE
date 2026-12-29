@@ -1,98 +1,120 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Freminatos Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS backend for the Freminatos Charity project, backed by PostgreSQL and TypeORM.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## What is already wired
 
-## Description
+- PostgreSQL via TypeORM
+- Swagger at `/api/docs`
+- Global validation, logging, and exception handling
+- JWT authentication
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Environment setup
 
-## Project setup
+This backend reads its database config from `.env`.
 
-```bash
-$ npm install
+Included files:
+
+- `.env.example`: reference values
+- `.env`: local development defaults
+
+The default local database settings are:
+
+```env
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_USERNAME=postgres
+DB_PASSWORD=admin
+DB_NAME=fremnatos
 ```
 
-## Compile and run the project
+You can also use a single connection string instead:
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```env
+DATABASE_URL=postgresql://postgres:admin@127.0.0.1:5432/fremnatos
 ```
 
-## Run tests
+## Option 1: Run PostgreSQL with Docker
+
+If Docker is installed on your machine:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run db:up
 ```
 
-## Deployment
+That starts a PostgreSQL 16 container using the values from `.env`.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Useful commands:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm run db:logs
+npm run db:down
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Option 2: Use a local PostgreSQL installation
 
-## Resources
+If you install PostgreSQL directly on Windows:
 
-Check out a few resources that may come in handy when working with NestJS:
+1. Create a database named `fremnatos`.
+2. Make sure the username and password match your `.env`.
+3. Confirm PostgreSQL is listening on port `5432`, or update `DB_PORT`.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Example SQL:
 
-## Support
+```sql
+CREATE DATABASE fremnatos;
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Or run the helper script:
 
-## Stay in touch
+```bash
+npm run db:create
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Connect with pgAdmin
 
-## License
+pgAdmin does not replace PostgreSQL; it is the tool you use to view and manage the PostgreSQL server.
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Create/register a server in pgAdmin with these values:
+
+```text
+Host name/address: 127.0.0.1
+Port: 5432
+Maintenance database: postgres
+Username: postgres
+Password: admin
+```
+
+Then create the app database if it does not exist:
+
+1. Open the registered server.
+2. Right-click `Databases`.
+3. Choose `Create` > `Database`.
+4. Set the database name to `fremnatos`.
+5. Save.
+
+These values must match `BACKEND/backend/.env`.
+
+## Install dependencies
+
+```bash
+npm install
+```
+
+## Start the backend
+
+```bash
+npm run start:dev
+```
+
+Swagger should then be available at:
+
+```text
+http://localhost:3000/api/docs
+```
+
+## Notes
+
+- In development, `DB_SYNCHRONIZE=true` lets TypeORM create/update tables automatically.
+- In production, set `DB_SYNCHRONIZE=false` and use migrations instead.
+- If the app cannot connect, check your `.env` values first.

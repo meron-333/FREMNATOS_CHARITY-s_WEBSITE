@@ -1,61 +1,64 @@
 import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/common';
-import { User, CreateUserDto, LoginDto, AuthResponse } from './auth.types';
+import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as bcrypt from 'bcrypt';
+import { User } from './entities/user.entity';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
+import { AuthResponse } from './auth.types';
+
+type SafeUser = AuthResponse['user'];
 
 @Injectable()
 export class AuthService {
-  private users: User[] = [
-    {
-      id: '1',
-      email: 'admin@freminatos.org',
-      password: 'admin123',
-      firstName: 'Admin',
-      lastName: 'User',
-      role: 'admin',
-      isActive: true,
-      createdAt: new Date('2024-01-01'),
-      updatedAt: new Date('2024-01-01'),
-    },
-  ];
+  constructor(
+    @InjectRepository(User)
+    private usersRepository: Repository<User>,
+    private jwtService: JwtService,
+  ) {}
 
-  private generateId(): string {
-    return (this.users.length + 1).toString();
-  }
+  async register(registerDto: RegisterDto): Promise<AuthResponse> {
+    const existingUser = await this.usersRepository.findOne({
+      where: { email: registerDto.email },
+    });
 
-  private generateToken(user: Omit<User, 'password'>): string {
-    // In production, use proper JWT signing with secret
-    return Buffer.from(JSON.stringify({ userId: user.id, role: user.role })).toString('base64');
-  }
-
-  async register(createUserDto: CreateUserDto): Promise<AuthResponse> {
-    const existingUser = this.users.find((u) => u.email === createUserDto.email);
     if (existingUser) {
       throw new ConflictException('User with this email already exists');
     }
 
-    const newUser: User = {
-      id: this.generateId(),
-      role: createUserDto.role || 'user',
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      ...createUserDto,
-    };
+    // Hash password
+    const salt = await bcrypt.genSalt();
+    const hashedPassword = await bcrypt.hash(registerDto.password, salt);
 
-    this.users.push(newUser);
+    const newUser = this.usersRepository.create({
+      ...registerDto,
+      password: hashedPassword,
+      role: registerDto.role || 'user',
+    });
 
-    const { password, ...userWithoutPassword } = newUser;
+    const savedUser = await this.usersRepository.save(newUser);
+
+    const payload = { sub: savedUser.id, email: savedUser.email, role: savedUser.role };
+    
     return {
-      accessToken: this.generateToken(userWithoutPassword),
-      user: userWithoutPassword,
+      accessToken: this.jwtService.sign(payload),
+      user: this.sanitizeUser(savedUser),
     };
   }
 
   async login(loginDto: LoginDto): Promise<AuthResponse> {
-    const user = this.users.find(
-      (u) => u.email === loginDto.email && u.password === loginDto.password,
-    );
+    const user = await this.usersRepository.findOne({
+      where: { email: loginDto.email },
+    });
 
     if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
+    
+    if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -63,29 +66,50 @@ export class AuthService {
       throw new UnauthorizedException('Account is deactivated');
     }
 
-    const { password, ...userWithoutPassword } = user;
+    const payload = { sub: user.id, email: user.email, role: user.role };
+    
     return {
-      accessToken: this.generateToken(userWithoutPassword),
-      user: userWithoutPassword,
+      accessToken: this.jwtService.sign(payload),
+      user: this.sanitizeUser(user),
     };
   }
 
-  async validateUser(userId: string): Promise<Omit<User, 'password'> | null> {
-    const user = this.users.find((u) => u.id === userId);
+  async validateUser(userId: string): Promise<SafeUser | null> {
+    const user = await this.usersRepository.findOne({
+      where: { id: userId },
+    });
+
     if (!user || !user.isActive) {
       return null;
     }
-    const { password, ...result } = user;
-    return result;
+
+    return this.sanitizeUser(user);
   }
 
-  findAll(): Omit<User, 'password'>[] {
-    return this.users.map(({ password, ...user }) => user);
+  async findAll(): Promise<SafeUser[]> {
+    const users = await this.usersRepository.find();
+    return users.map((user) => this.sanitizeUser(user));
   }
 
-  findOne(id: string): Omit<User, 'password'> | null {
-    const user = this.users.find((u) => u.id === id);
-    if (!user) return null;
+  async findOne(id: string): Promise<SafeUser | null> {
+    const user = await this.usersRepository.findOne({
+      where: { id },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return this.sanitizeUser(user);
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    return this.usersRepository.findOne({
+      where: { email },
+    });
+  }
+
+  private sanitizeUser(user: User): SafeUser {
     const { password, ...result } = user;
     return result;
   }

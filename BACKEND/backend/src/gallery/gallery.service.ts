@@ -1,93 +1,51 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { GalleryImage, CreateGalleryImageDto, UpdateGalleryImageDto } from './gallery.types';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { GalleryImage } from './entities/gallery-image.entity';
+import { CreateGalleryImageDto, UpdateGalleryImageDto } from './dto/gallery.dto';
 
 @Injectable()
 export class GalleryService {
-  private galleryImages: GalleryImage[] = [
-    {
-      id: '1',
-      title: 'Children Playing in Garden',
-      description: 'Happy children enjoying outdoor activities in our garden.',
-      imageUrl: '/images/gallery/children-garden.jpg',
-      category: 'Children',
-      altText: 'Children playing in garden',
-      createdAt: new Date('2024-01-15'),
-    },
-    {
-      id: '2',
-      title: 'Elderly Care Session',
-      description: 'Elderly residents participating in recreational therapy.',
-      imageUrl: '/images/gallery/elderly-session.jpg',
-      category: 'Elderly',
-      altText: 'Elderly care session',
-      createdAt: new Date('2024-02-01'),
-    },
-    {
-      id: '3',
-      title: 'Volunteer Team',
-      description: 'Our dedicated volunteer team during training.',
-      imageUrl: '/images/gallery/volunteer-team.jpg',
-      category: 'Volunteers',
-      altText: 'Volunteer team',
-      createdAt: new Date('2024-02-15'),
-    },
-    {
-      id: '4',
-      title: 'Medical Checkup',
-      description: 'Healthcare professionals conducting regular checkups.',
-      imageUrl: '/images/gallery/medical-checkup.jpg',
-      category: 'Healthcare',
-      altText: 'Medical checkup',
-      createdAt: new Date('2024-03-01'),
-    },
-  ];
+  constructor(
+    @InjectRepository(GalleryImage)
+    private galleryRepository: Repository<GalleryImage>,
+  ) {}
 
-  private generateId(): string {
-    return (this.galleryImages.length + 1).toString();
-  }
-
-  findAll(category?: string): GalleryImage[] {
+  async findAll(category?: string): Promise<GalleryImage[]> {
+    const query = this.galleryRepository.createQueryBuilder('image');
+    
     if (category) {
-      return this.galleryImages.filter((img) => img.category === category);
+      query.where('image.category = :category', { category });
     }
-    return this.galleryImages;
+    
+    return query.orderBy('image.createdAt', 'DESC').getMany();
   }
 
-  findOne(id: string): GalleryImage {
-    const image = this.galleryImages.find((img) => img.id === id);
+  async findOne(id: string): Promise<GalleryImage> {
+    const image = await this.galleryRepository.findOne({
+      where: { id },
+    });
+
     if (!image) {
       throw new NotFoundException(`Gallery image with ID ${id} not found`);
     }
+
     return image;
   }
 
-  create(createDto: CreateGalleryImageDto): GalleryImage {
-    const newImage: GalleryImage = {
-      id: this.generateId(),
-      createdAt: new Date(),
-      ...createDto,
-    };
-    this.galleryImages.push(newImage);
-    return newImage;
+  async create(createDto: CreateGalleryImageDto): Promise<GalleryImage> {
+    const image = this.galleryRepository.create(createDto);
+    return this.galleryRepository.save(image);
   }
 
-  update(id: string, updateDto: UpdateGalleryImageDto): GalleryImage {
-    const index = this.galleryImages.findIndex((img) => img.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Gallery image with ID ${id} not found`);
-    }
-    this.galleryImages[index] = {
-      ...this.galleryImages[index],
-      ...updateDto,
-    };
-    return this.galleryImages[index];
+  async update(id: string, updateDto: UpdateGalleryImageDto): Promise<GalleryImage> {
+    const image = await this.findOne(id);
+    Object.assign(image, updateDto);
+    return this.galleryRepository.save(image);
   }
 
-  remove(id: string): void {
-    const index = this.galleryImages.findIndex((img) => img.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Gallery image with ID ${id} not found`);
-    }
-    this.galleryImages.splice(index, 1);
+  async remove(id: string): Promise<void> {
+    const image = await this.findOne(id);
+    await this.galleryRepository.remove(image);
   }
 }

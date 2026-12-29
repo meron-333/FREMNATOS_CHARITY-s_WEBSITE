@@ -1,92 +1,93 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Donation, CreateDonationDto, UpdateDonationDto } from './donations.types';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Donation } from './entities/donation.entity';
+import { CreateDonationDto, UpdateDonationDto } from './dto/donation.dto';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class DonationsService {
-  private donations: Donation[] = [
-    {
-      id: '1',
-      donorName: 'John Smith',
-      donorEmail: 'john@example.com',
-      amount: 500,
-      currency: 'USD',
-      projectId: '1',
-      paymentMethod: 'credit_card',
-      status: 'completed',
-      transactionId: 'txn_123456',
-      message: 'Happy to support this cause!',
-      createdAt: new Date('2024-01-20'),
-    },
-    {
-      id: '2',
-      donorName: 'Sarah Johnson',
-      donorEmail: 'sarah@example.com',
-      amount: 250,
-      currency: 'USD',
-      projectId: '2',
-      paymentMethod: 'paypal',
-      status: 'completed',
-      transactionId: 'txn_789012',
-      createdAt: new Date('2024-02-05'),
-    },
-  ];
+  constructor(
+    @InjectRepository(Donation)
+    private donationsRepository: Repository<Donation>,
+  ) {}
 
-  private generateId(): string {
-    return (this.donations.length + 1).toString();
-  }
+  async findAll(projectId?: string, status?: string): Promise<Donation[]> {
+    const query = this.donationsRepository.createQueryBuilder('donation')
+      .leftJoinAndSelect('donation.project', 'project');
 
-  private generateTransactionId(): string {
-    return `txn_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  }
-
-  findAll(projectId?: string, status?: string): Donation[] {
-    let results = this.donations;
     if (projectId) {
-      results = results.filter((d) => d.projectId === projectId);
+      query.andWhere('donation.projectId = :projectId', { projectId });
     }
     if (status) {
-      results = results.filter((d) => d.status === status);
+      query.andWhere('donation.status = :status', { status });
     }
-    return results;
+
+    return query.orderBy('donation.createdAt', 'DESC').getMany();
   }
 
-  findOne(id: string): Donation {
-    const donation = this.donations.find((d) => d.id === id);
+  async findOne(id: string): Promise<Donation> {
+    const donation = await this.donationsRepository.findOne({
+      where: { id },
+      relations: ['project'],
+    });
+
     if (!donation) {
       throw new NotFoundException(`Donation with ID ${id} not found`);
     }
+
     return donation;
   }
 
-  create(createDto: CreateDonationDto): Donation {
-    const newDonation: Donation = {
-      id: this.generateId(),
-      transactionId: this.generateTransactionId(),
+  async create(createDto: CreateDonationDto): Promise<Donation> {
+    const donation = this.donationsRepository.create({
+      ...createDto,
+      transactionId: `txn_${uuidv4()}`,
       currency: createDto.currency || 'USD',
       status: 'pending',
-      createdAt: new Date(),
-      ...createDto,
-    };
-    this.donations.push(newDonation);
-    return newDonation;
-  }
+    });
 
-  update(id: string, updateDto: UpdateDonationDto): Donation {
-    const index = this.donations.findIndex((d) => d.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Donation with ID ${id} not found`);
+    const savedDonation = await this.donationsRepository.save(donation);
+
+    // If there's a project, update the raised amount
+    if (createDto.projectId) {
+      await this.updateProjectRaisedAmount(createDto.projectId);
     }
-    this.donations[index] = {
-      ...this.donations[index],
-      ...updateDto,
-    };
-    return this.donations[index];
+
+    return savedDonation;
   }
 
-  getTotalDonations(projectId?: string): number {
-    const filtered = projectId
-      ? this.donations.filter((d) => d.projectId === projectId && d.status === 'completed')
-      : this.donations.filter((d) => d.status === 'completed');
-    return filtered.reduce((sum, d) => sum + d.amount, 0);
+  async update(id: string, updateDto: UpdateDonationDto): Promise<Donation> {
+    const donation = await this.findOne(id);
+    
+    const oldProjectId = donation.projectId;
+    Object.assign(donation, updateDto);
+    
+    const savedDonation = await this.donationsRepository.save(donation);
+
+    // Update project raised amounts if status changed to completed
+    if (updateDto.status === 'completed' && oldProjectId) {
+      await this.updateProjectRaisedAmount(oldProjectId);
+    }
+
+    return savedDonation;
+  }
+
+  async getTotalDonations(projectId?: string): Promise<number> {
+    const query = this.donationsRepository.createQueryBuilder('donation')
+      .select('SUM(donation.amount)', 'total')
+      .where('donation.status = :status', { status: 'completed' });
+
+    if (projectId) {
+      query.andWhere('donation.projectId = :projectId', { projectId });
+    }
+
+    const result = await query.getRawOne();
+    return parseFloat(result?.total || '0');
+  }
+
+  private async updateProjectRaisedAmount(projectId: string): Promise<void> {
+    // This would be handled by a database trigger or a separate service
+    // For now, we'll leave it as a placeholder
   }
 }

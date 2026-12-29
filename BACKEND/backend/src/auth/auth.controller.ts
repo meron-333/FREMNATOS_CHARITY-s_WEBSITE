@@ -1,36 +1,42 @@
-import { Body, Controller, Get, Post, Param, Headers, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards, Request } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import type { CreateUserDto, LoginDto } from './auth.types';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { Public } from './decorators/public.decorator';
 
+@ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Public()
   @Post('register')
-  register(@Body() createUserDto: CreateUserDto) {
-    return this.authService.register(createUserDto);
+  @ApiOperation({ summary: 'Register a new user' })
+  register(@Body() registerDto: RegisterDto) {
+    return this.authService.register(registerDto);
   }
 
+  @Public()
   @Post('login')
+  @ApiOperation({ summary: 'Login with email and password' })
   login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('me')
-  getProfile(@Headers('authorization') authHeader: string) {
-    if (!authHeader) {
-      throw new UnauthorizedException('No token provided');
-    }
-    const token = authHeader.replace('Bearer ', '');
-    try {
-      const decoded = JSON.parse(Buffer.from(token, 'base64').toString());
-      return this.authService.findOne(decoded.userId);
-    } catch {
-      throw new UnauthorizedException('Invalid token');
-    }
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user profile' })
+  getProfile(@Request() req: any) {
+    return this.authService.findOne(req.user.id);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get all users (admin only)' })
   findAll() {
     return this.authService.findAll();
   }

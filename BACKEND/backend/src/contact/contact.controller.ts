@@ -1,32 +1,29 @@
-import { BadRequestException, Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ContactService } from './contact.service';
-import { CreateContactSubmissionDto } from './contact.types';
+import { CreateContactSubmissionDto } from './dto/contact.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { Public } from '../auth/decorators/public.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 
+@ApiTags('Contact')
 @Controller('contact')
 export class ContactController {
   constructor(private readonly contactService: ContactService) {}
 
+  @Public()
   @Post()
+  @ApiOperation({ summary: 'Submit a contact message' })
   create(@Body() body: CreateContactSubmissionDto) {
-    const requiredFields: Array<keyof CreateContactSubmissionDto> = [
-      'fullName',
-      'phoneNumber',
-      'email',
-      'involvedMethod',
-      'volunteerRole',
-      'subject',
-    ];
-
-    for (const field of requiredFields) {
-      if (!body?.[field] || String(body[field]).trim().length === 0) {
-        throw new BadRequestException(`Missing required field: ${field}`);
-      }
-    }
-
     return this.contactService.create(body);
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @Get()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get all contact submissions (admin only)' })
   findAll() {
     return this.contactService.findAll();
   }

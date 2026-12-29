@@ -1,114 +1,80 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { NewsEvent, CreateNewsEventDto, UpdateNewsEventDto } from './news-events.types';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { NewsEvent } from './entities/news-event.entity';
+import { CreateNewsEventDto, UpdateNewsEventDto } from './dto/news-event.dto';
+import { slugify } from '../common/utils/slugify';
 
 @Injectable()
 export class NewsEventsService {
-  private newsEvents: NewsEvent[] = [
-    {
-      id: '1',
-      title: 'Annual Charity Gala 2024',
-      slug: 'annual-charity-gala-2024',
-      summary: 'Join us for our annual fundraising gala to support our programs.',
-      content: 'We are excited to announce our annual charity gala...',
-      imageUrl: '/images/news/gala.jpg',
-      type: 'event',
-      eventDate: new Date('2024-12-15'),
-      status: 'published',
-      createdAt: new Date('2024-01-10'),
-      updatedAt: new Date('2024-01-10'),
-    },
-    {
-      id: '2',
-      title: 'New Elderly Care Center Opens',
-      slug: 'new-elderly-care-center-opens',
-      summary: 'Our new elderly care center is now open and accepting residents.',
-      content: 'After months of construction, our state-of-the-art elderly care center...',
-      imageUrl: '/images/news/elderly-center.jpg',
-      type: 'news',
-      status: 'published',
-      createdAt: new Date('2024-02-01'),
-      updatedAt: new Date('2024-02-01'),
-    },
-    {
-      id: '3',
-      title: 'Volunteer Training Workshop',
-      slug: 'volunteer-training-workshop',
-      summary: 'A comprehensive training program for our dedicated volunteers.',
-      content: 'This workshop will cover essential skills for volunteering...',
-      imageUrl: '/images/news/volunteer-training.jpg',
-      type: 'event',
-      eventDate: new Date('2024-03-20'),
-      status: 'published',
-      createdAt: new Date('2024-02-15'),
-      updatedAt: new Date('2024-02-15'),
-    },
-  ];
+  constructor(
+    @InjectRepository(NewsEvent)
+    private newsEventsRepository: Repository<NewsEvent>,
+  ) {}
 
-  private generateId(): string {
-    return (this.newsEvents.length + 1).toString();
-  }
-
-  private generateSlug(title: string): string {
-    return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-  }
-
-  findAll(type?: string, status?: string): NewsEvent[] {
-    let results = this.newsEvents;
+  async findAll(type?: string, status?: string): Promise<NewsEvent[]> {
+    const query = this.newsEventsRepository.createQueryBuilder('newsEvent');
+    
     if (type) {
-      results = results.filter((n) => n.type === type);
+      query.andWhere('newsEvent.type = :type', { type });
     }
     if (status) {
-      results = results.filter((n) => n.status === status);
+      query.andWhere('newsEvent.status = :status', { status });
     }
-    return results;
+    
+    return query.orderBy('newsEvent.createdAt', 'DESC').getMany();
   }
 
-  findOne(id: string): NewsEvent {
-    const item = this.newsEvents.find((n) => n.id === id);
+  async findOne(id: string): Promise<NewsEvent> {
+    const item = await this.newsEventsRepository.findOne({
+      where: { id },
+    });
+
     if (!item) {
       throw new NotFoundException(`News/Event with ID ${id} not found`);
     }
+
     return item;
   }
 
-  findBySlug(slug: string): NewsEvent {
-    const item = this.newsEvents.find((n) => n.slug === slug);
+  async findBySlug(slug: string): Promise<NewsEvent> {
+    const item = await this.newsEventsRepository.findOne({
+      where: { slug },
+    });
+
     if (!item) {
       throw new NotFoundException(`News/Event with slug ${slug} not found`);
     }
+
     return item;
   }
 
-  create(createDto: CreateNewsEventDto): NewsEvent {
-    const newItem: NewsEvent = {
-      id: this.generateId(),
-      slug: this.generateSlug(createDto.title),
-      createdAt: new Date(),
-      updatedAt: new Date(),
+  async create(createDto: CreateNewsEventDto): Promise<NewsEvent> {
+    const eventSlug = createDto.slug 
+      ? createDto.slug 
+      : slugify(createDto.title);
+
+    const newsEvent = this.newsEventsRepository.create({
       ...createDto,
-    };
-    this.newsEvents.push(newItem);
-    return newItem;
+      slug: eventSlug,
+    });
+
+    return this.newsEventsRepository.save(newsEvent);
   }
 
-  update(id: string, updateDto: UpdateNewsEventDto): NewsEvent {
-    const index = this.newsEvents.findIndex((n) => n.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`News/Event with ID ${id} not found`);
+  async update(id: string, updateDto: UpdateNewsEventDto): Promise<NewsEvent> {
+    const newsEvent = await this.findOne(id);
+    
+    if (updateDto.title && !updateDto.slug) {
+      updateDto.slug = slugify(updateDto.title);
     }
-    this.newsEvents[index] = {
-      ...this.newsEvents[index],
-      ...updateDto,
-      updatedAt: new Date(),
-    };
-    return this.newsEvents[index];
+
+    Object.assign(newsEvent, updateDto);
+    return this.newsEventsRepository.save(newsEvent);
   }
 
-  remove(id: string): void {
-    const index = this.newsEvents.findIndex((n) => n.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`News/Event with ID ${id} not found`);
-    }
-    this.newsEvents.splice(index, 1);
+  async remove(id: string): Promise<void> {
+    const newsEvent = await this.findOne(id);
+    await this.newsEventsRepository.remove(newsEvent);
   }
 }

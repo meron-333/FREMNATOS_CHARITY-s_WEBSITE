@@ -1,113 +1,81 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Program, CreateProgramDto, UpdateProgramDto } from './programs.types';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Program } from './entities/program.entity';
+import { CreateProgramDto, UpdateProgramDto } from './dto/program.dto';
+import { slugify } from '../common/utils/slugify';
 
 @Injectable()
 export class ProgramsService {
-  private programs: Program[] = [
-    {
-      id: '1',
-      title: "Children's Care Program",
-      slug: 'children-care',
-      description: 'Comprehensive care for orphaned and vulnerable children.',
-      fullContent: 'Our children care program provides shelter, education, healthcare, and emotional support...',
-      imageUrl: '/images/programs/children.jpg',
-      category: 'Children',
-      status: 'active',
-      createdAt: new Date('2023-01-01'),
-      updatedAt: new Date('2023-01-01'),
-    },
-    {
-      id: '2',
-      title: 'Elderly Care Program',
-      slug: 'elderly-care',
-      description: 'Dedicated support and care for elderly members of our community.',
-      fullContent: 'The elderly care program offers medical assistance, daily living support, and social activities...',
-      imageUrl: '/images/programs/elderly.jpg',
-      category: 'Elderly',
-      status: 'active',
-      createdAt: new Date('2023-02-01'),
-      updatedAt: new Date('2023-02-01'),
-    },
-    {
-      id: '3',
-      title: 'Mental Health Support',
-      slug: 'mental-health',
-      description: 'Professional mental health services and addiction recovery support.',
-      fullContent: 'Our mental health program provides counseling, therapy, and rehabilitation services...',
-      imageUrl: '/images/programs/mental-health.jpg',
-      category: 'Healthcare',
-      status: 'active',
-      createdAt: new Date('2023-03-01'),
-      updatedAt: new Date('2023-03-01'),
-    },
-  ];
+  constructor(
+    @InjectRepository(Program)
+    private programsRepository: Repository<Program>,
+  ) {}
 
-  private generateId(): string {
-    return (this.programs.length + 1).toString();
-  }
-
-  private generateSlug(title: string): string {
-    return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-  }
-
-  findAll(category?: string, status?: string): Program[] {
-    let results = this.programs;
+  async findAll(category?: string, status?: string): Promise<Program[]> {
+    const query = this.programsRepository.createQueryBuilder('program');
+    
     if (category) {
-      results = results.filter((p) => p.category === category);
+      query.andWhere('program.category = :category', { category });
     }
     if (status) {
-      results = results.filter((p) => p.status === status);
+      query.andWhere('program.status = :status', { status });
     }
-    return results;
+    
+    return query.orderBy('program.createdAt', 'DESC').getMany();
   }
 
-  findOne(id: string): Program {
-    const program = this.programs.find((p) => p.id === id);
+  async findOne(id: string): Promise<Program> {
+    const program = await this.programsRepository.findOne({
+      where: { id },
+    });
+
     if (!program) {
       throw new NotFoundException(`Program with ID ${id} not found`);
     }
+
     return program;
   }
 
-  findBySlug(slug: string): Program {
-    const program = this.programs.find((p) => p.slug === slug);
+  async findBySlug(slug: string): Promise<Program> {
+    const program = await this.programsRepository.findOne({
+      where: { slug },
+    });
+
     if (!program) {
       throw new NotFoundException(`Program with slug ${slug} not found`);
     }
+
     return program;
   }
 
-  create(createDto: CreateProgramDto): Program {
-    const newProgram: Program = {
-      id: this.generateId(),
-      slug: this.generateSlug(createDto.title),
-      status: createDto.status || 'active',
-      createdAt: new Date(),
-      updatedAt: new Date(),
+  async create(createDto: CreateProgramDto): Promise<Program> {
+    const programSlug = createDto.slug 
+      ? createDto.slug 
+      : slugify(createDto.title);
+
+    const program = this.programsRepository.create({
       ...createDto,
-    };
-    this.programs.push(newProgram);
-    return newProgram;
+      slug: programSlug,
+      status: createDto.status || 'active',
+    });
+
+    return this.programsRepository.save(program);
   }
 
-  update(id: string, updateDto: UpdateProgramDto): Program {
-    const index = this.programs.findIndex((p) => p.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Program with ID ${id} not found`);
+  async update(id: string, updateDto: UpdateProgramDto): Promise<Program> {
+    const program = await this.findOne(id);
+    
+    if (updateDto.title && !updateDto.slug) {
+      updateDto.slug = slugify(updateDto.title);
     }
-    this.programs[index] = {
-      ...this.programs[index],
-      ...updateDto,
-      updatedAt: new Date(),
-    };
-    return this.programs[index];
+
+    Object.assign(program, updateDto);
+    return this.programsRepository.save(program);
   }
 
-  remove(id: string): void {
-    const index = this.programs.findIndex((p) => p.id === id);
-    if (index === -1) {
-      throw new NotFoundException(`Program with ID ${id} not found`);
-    }
-    this.programs.splice(index, 1);
+  async remove(id: string): Promise<void> {
+    const program = await this.findOne(id);
+    await this.programsRepository.remove(program);
   }
 }

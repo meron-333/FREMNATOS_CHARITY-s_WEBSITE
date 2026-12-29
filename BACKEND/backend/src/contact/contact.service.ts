@@ -1,31 +1,32 @@
 import { Injectable } from '@nestjs/common';
-import {
-  ContactSubmission,
-  CreateContactSubmissionDto,
-} from './contact.types';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { ContactSubmission } from './entities/contact-submission.entity';
+import { CreateContactSubmissionDto } from './dto/contact.dto';
 
 @Injectable()
 export class ContactService {
-  private readonly submissions: ContactSubmission[] = [];
-  private idCounter = 1;
+  constructor(
+    @InjectRepository(ContactSubmission)
+    private contactRepository: Repository<ContactSubmission>,
+  ) {}
 
-  create(input: CreateContactSubmissionDto): ContactSubmission {
-    const submission: ContactSubmission = {
-      id: this.idCounter++,
+  async create(input: CreateContactSubmissionDto): Promise<ContactSubmission> {
+    const submission = this.contactRepository.create({
       fullName: input.fullName.trim(),
       phoneNumber: input.phoneNumber.trim(),
       email: input.email.trim(),
-      involvedMethod: input.involvedMethod.trim(),
-      volunteerRole: input.volunteerRole.trim(),
-      subject: input.subject.trim(),
-      createdAt: new Date().toISOString(),
-    };
+      involvedMethod: input.involvedMethod?.trim(),
+      volunteerRole: input.volunteerRole?.trim(),
+      subject: input.subject?.trim(),
+    });
 
-    this.submissions.unshift(submission);
-    return submission;
+    return this.contactRepository.save(submission);
   }
 
-  findAll(): ContactSubmission[] {
-    return this.submissions;
+  async findAll(): Promise<ContactSubmission[]> {
+    return this.contactRepository.find({
+      order: { createdAt: 'DESC' },
+    });
   }
 }
